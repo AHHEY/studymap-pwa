@@ -1,0 +1,71 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'README.md'
+      - 'PACK_SCHEMA.md'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare static web bundle (www)
+        run: npm run build:www
+
+      - name: Generate Android project (if missing)
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply StudyMap launcher icons
+        run: |
+          if command -v convert >/dev/null 2>&1; then
+            for entry in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+              IFS=: read -r dpi sz fsz <<< "$entry"
+              dir="android/app/src/main/res/mipmap-${dpi}"
+              if [ -d "$dir" ]; then
+                convert icons/icon-512.png -resize "${sz}x${sz}" "$dir/ic_launcher.png"
+                convert icons/icon-512.png -resize "${sz}x${sz}" "$dir/ic_launcher_round.png"
+                convert icons/icon-maskable-512.png -resize "${fsz}x${fsz}" "$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+
+      - name: Build Debug APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Copy APK to friendly filename
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ./StudyMap-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyMap-Android-APK
+          path: ./StudyMap-debug.apk
+          retention-days: 30

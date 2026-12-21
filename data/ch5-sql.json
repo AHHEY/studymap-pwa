@@ -1,0 +1,718 @@
+{
+  "schema": "studymap-pack/v1",
+  "id": "ch5-sql-db",
+  "title": "第5章 SQL 数据更新与查询",
+  "subject": "专升本计算机 · 数据库技术",
+  "version": "1.0",
+  "updatedAt": "2026-12-21",
+  "description": "5.3.3 SQL 数据更新命令 & 5.4 数据库查询（含手写批注、纠错避坑、对比速查、闪卡与自测题）",
+  "root": {
+    "id": "root",
+    "title": "第5章 SQL 数据更新与查询",
+    "subtitle": "Access / 关系数据库工业标准语言",
+    "points": [
+      "结构化查询语言（SQL）是操作关系数据库的工业标准语言。",
+      "常用语句分为两大类：数据查询语句 Select（只有一条）；数据更新命令（Insert、Update、Delete 等）。",
+      "示例关系模式：students (学号, 姓名, 性别, 党员, 专业, 出生年月, 助学金) 与 scores (学号, 课程, 成绩)。"
+    ],
+    "children": [
+      {
+        "id": "upd",
+        "branchColor": "blue",
+        "title": "5.3.3 SQL 数据更新命令",
+        "subtitle": "增 Insert · 删 Delete · 改 Update",
+        "points": [
+          "用于改变数据库中的数据内容，包含 Insert（插入）、Delete（删除）、Update（修改）。",
+          "可在“考点”页或导图右上角查看图 5-6 的 students 和 scores 原始示例数据。"
+        ],
+        "children": [
+          {
+            "id": "upd-insert",
+            "title": "1. Insert 命令（数据插入）",
+            "subtitle": "一次插入一条记录",
+            "badge": "exam",
+            "badgeLabel": "高频考点",
+            "syntax": "Insert into 表名 (字段1, 字段2, …, 字段n)\nValues (常量1, 常量2, …, 常量n)",
+            "points": [
+              "把一条记录插入指定的表。",
+              "自动编号型字段的数据不能插入，不能出现在 Insert 中（值自动生成，否则出错）。",
+              "除自动编号型外，未在 Insert 中出现的字段取空值（NULL）。",
+              "如果新记录在每个字段上都有值，字段名连同两边括号可以省略。"
+            ],
+            "children": [
+              {
+                "id": "upd-insert-const",
+                "title": "Access 常量格式规则",
+                "subtitle": "字符 / 是·否 / 日期",
+                "badge": "fix",
+                "badgeLabel": "易错",
+                "points": [
+                  "字符型常量：用单引号 ' ' 或双引号 \" \" 括起来。",
+                  "是/否型字段：True/False、Yes/No 或 On/Off。",
+                  "日期型常量：#YY/MM/DD# 或 #YYYY/MM/DD#（如 #98/12/28#、#1989/4/22#）。",
+                  "⚠ 讲义印刷小漏字：第 1 张图正文中日期格式漏印了两侧的 # 号，实际 Access SQL 必须用 # 括起来！"
+                ]
+              },
+              {
+                "id": "upd-insert-ex1",
+                "title": "例1：完整字段插入 students",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Insert into students (学号, 姓名, 性别, 党员, 专业, 出生年月, 助学金)\nValues (\"120301\", \"杨国强\", \"男\", True, \"化学\", #98/12/28#, 220)",
+                "points": [
+                  "插入完整记录（120301, 杨国强, 男, 党员, 化学, 1998.12.28, 220），布尔用 True，日期用 #...#。"
+                ]
+              },
+              {
+                "id": "upd-insert-ex2",
+                "title": "例2：省略字段名插入 scores",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Insert into scores Values (\"160301\", \"大学计算机基础\", 98)",
+                "points": [
+                  "所有字段都有值时，可省略 (学号, 课程, 成绩) 及其括号。"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "upd-delete",
+            "title": "2. Delete 语句（数据删除）",
+            "subtitle": "只删记录，不删表本身！",
+            "badge": "fix",
+            "badgeLabel": "批注纠错",
+            "syntax": "Delete from 表名 [where 条件]",
+            "points": [
+              "删除满足条件的记录。",
+              "如果 where 子句缺省，则删除表中【所有记录】，但表本身没有被删除，仅仅删除了表中的数据。",
+              "⚠ 手写批注纠错：原图旁手写了“（可以删除表本身）”，这是错误的！删除整个表结构用的是 Drop table，不是 Delete。"
+            ],
+            "children": [
+              {
+                "id": "upd-delete-ex3",
+                "title": "例3：按学号删除学生记录",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Delete from students where 学号 = \"160301\"",
+                "points": ["删除表 students 中所有学号为 160301 的记录。"]
+              },
+              {
+                "id": "upd-delete-ex4",
+                "title": "例4：按成绩条件删除",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Delete from scores where 成绩 < 70",
+                "points": ["删除表 scores 中成绩低于 70 分的记录。"]
+              }
+            ]
+          },
+          {
+            "id": "upd-update",
+            "title": "3. Update 语句（数据修改）",
+            "subtitle": "一次只能改一张表",
+            "badge": "exam",
+            "badgeLabel": "高频考点",
+            "syntax": "Update 表名 set 字段1 = 表达式1, …, 字段n = 表达式n\n[where 条件]",
+            "points": [
+              "修改指定表中满足条件的记录，按表达式值更新对应字段。",
+              "where 条件可省；若缺省，则修改表中【所有记录】。",
+              "⚠ 数据一致性：Update 一次只能修改一个表，若修改 students.学号 但 scores 未调整，会破坏数据一致性；需执行两个 Update 语句分别修改。"
+            ],
+            "children": [
+              {
+                "id": "upd-update-ex5",
+                "title": "例5：修改指定学生姓名",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Update students set 姓名 = \"王宝强\" where 姓名 = \"王涛\"",
+                "points": ["将表 students 中学生王涛的姓名改为王宝强。"]
+              },
+              {
+                "id": "upd-update-ex6",
+                "title": "例6：按表达式批量加助学金",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Update students set 助学金 = 助学金 + 30 where 助学金 < 200",
+                "points": ["将助学金低于 200 的学生助学金加 30 元。"]
+              }
+            ]
+          },
+          {
+            "id": "upd-memo",
+            "title": "三大更新语句速记（手写）",
+            "subtitle": "一眼区分关键字",
+            "badge": "note",
+            "badgeLabel": "手写笔记",
+            "syntax": "insert into 表名 (...) values ( )\ndelete from 表名 [where ...]\nupdate 表名 set ... = ... [where ...]",
+            "points": [
+              "增：insert into 表名 (...) values (...)",
+              "删：delete from 表名 [where ...]",
+              "改：update 表名 set 字段 = 表达式 [where ...]"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "sel-core",
+        "branchColor": "teal",
+        "title": "5.4 Select 总体语法与执行流程",
+        "subtitle": "数据库查询的核心语句",
+        "badge": "exam",
+        "badgeLabel": "必背框架",
+        "syntax": "Select [all | distinct] 目标列 from 表名（或查询）\n[where 条件表达式]\n[group by 列名1 [having 过滤表达式]]\n[order by 列名2 [asc | desc]]",
+        "points": [
+          "不论用何种工具创建查询，Access 后台都会构造等效的 Select 语句。",
+          "Select 语句不会更改数据库中的数据。",
+          "由 4 部分组成：第 1 部分为基本部分（必选），其余 3 部分为可选子句。",
+          "理解执行顺序：where 筛选记录 → group by 分组 → having 过滤组 → Select 显示目标列 → order by 排序。"
+        ],
+        "children": [
+          {
+            "id": "sel-p1",
+            "title": "① Select … from …（必选）",
+            "subtitle": "选字段（列 / 垂直方向）",
+            "points": [
+              "all 为默认（允许重复）；distinct 去除重复记录。",
+              "基本部分不可缺少，决定结果里显示哪些列或表达式。"
+            ]
+          },
+          {
+            "id": "sel-p2",
+            "title": "② [where 条件表达式]",
+            "subtitle": "选满足条件的记录（行）",
+            "points": ["在分组前对记录做水平方向筛选，也可用于多表连接。"]
+          },
+          {
+            "id": "sel-p3",
+            "title": "③ [group by … [having …]]",
+            "subtitle": "分组并过滤分组",
+            "points": ["按列名1分组，值相同的记录为一组，每组产生一条记录；having 只保留满足条件的组。"]
+          },
+          {
+            "id": "sel-p4",
+            "title": "④ [order by 列名2 [asc | desc]]",
+            "subtitle": "排序（默认升序 asc）",
+            "points": ["对最终查询结果按列名2排序，asc 升序（默认），desc 降序。"]
+          }
+        ]
+      },
+      {
+        "id": "simple",
+        "branchColor": "amber",
+        "title": "5.4.1 简单查询",
+        "subtitle": "选字段 · 选记录 · 排序",
+        "points": ["单表查询的三大基础操作：垂直选字段（投影）、水平选记录（选择）、结果排序。"],
+        "children": [
+          {
+            "id": "simple-cols",
+            "title": "1. 选择字段（垂直方向）",
+            "subtitle": "基本查询 / * / distinct / 合计函数",
+            "syntax": "Select [all | distinct] 字段1, …, 字段n from 表名",
+            "points": [
+              "用 * 表示所有字段：Select * from students。",
+              "用 distinct 去除重复记录（图 5-8 带 distinct 得 3 行；图 5-9 不带 distinct 得 9 行重复专业）。",
+              "配合 as 可以为列或合计函数结果指定别名。"
+            ],
+            "children": [
+              {
+                "id": "simple-agg",
+                "title": "合计函数与日期函数",
+                "subtitle": "count / min / max / avg / first / last",
+                "badge": "exam",
+                "badgeLabel": "高频考点",
+                "points": [
+                  "count(*) 统计记录总数；例3中也可写 count(学号)，因为学号唯一，一个学号对应一条记录。",
+                  "min(字段) 最小值、max(字段) 最大值、avg(字段) 平均值。",
+                  "first(字段) 第一个记录值、last(字段) 最后一个记录值（例4）。",
+                  "日期函数：year(出生年月) 提取年份；date() 返回系统当前日期（例5）。"
+                ]
+              },
+              {
+                "id": "simple-ex1",
+                "title": "例1：查指定列 & 全部列",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select 学号, 姓名, 性别, 专业 from students\n-- 所有字段：\nSelect * from students",
+                "points": ["垂直方向选出所需列，结果如图 5-7。"]
+              },
+              {
+                "id": "simple-ex2",
+                "title": "例2：去重查所有专业",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select distinct 专业 from students",
+                "points": ["加 distinct 后仅输出：计算机、数学、物理（3 行）。"]
+              },
+              {
+                "id": "simple-ex3",
+                "title": "例3：人数与助学金统计",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select count(*) as 人数, min(助学金) as 最低助学金,\n       max(助学金) as 最高助学金, avg(助学金) as 平均助学金\nfrom students",
+                "points": ["查询结果（图 5-10）：人数 9、最低 ¥460.00、最高 ¥800.00、平均 ¥628.89。"]
+              },
+              {
+                "id": "simple-ex4",
+                "title": "例4：首尾学号（first / last）",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select last(学号) as 最后一个学号, first(学号) as 第一个学号\nfrom students",
+                "points": ["查询结果（图 5-11）：最后一个 160204，第一个 160001。"]
+              },
+              {
+                "id": "simple-ex5",
+                "title": "例5：人数与平均年龄",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select count(*) as 人数,\n       avg(year(date()) - year(出生年月)) as 平均年龄\nfrom students",
+                "points": ["利用 year() 与 date() 计算年龄再求 avg()。"]
+              }
+            ]
+          },
+          {
+            "id": "simple-where",
+            "title": "2. 选择记录（where 子句）",
+            "subtitle": "双重作用：筛选行 + 表连接",
+            "badge": "exam",
+            "badgeLabel": "高频考点",
+            "points": [
+              "双重作用：① 水平方向选择满足条件的记录；② 建立多个表之间的连接。",
+              "不等于运算符写作 <>（例6）。",
+              "日期常量必须用 #YYYY/MM/DD# 括起来（例7，如 #1989/4/22#）。"
+            ],
+            "children": [
+              {
+                "id": "simple-between",
+                "title": "区间等价写法（手写）",
+                "subtitle": "between 18 and 20（含边界）",
+                "badge": "note",
+                "badgeLabel": "手写笔记",
+                "syntax": "年龄 between 18 and 20\n-- 等价于：\n年龄 >= 18 and 年龄 <= 20",
+                "points": ["表示年龄在 18~20 之间（包括 18 和 20 两个端点）。"]
+              },
+              {
+                "id": "simple-ex6",
+                "title": "例6：非计算机专业学生",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select 学号, 姓名, year(date()) - year(出生年月) as 年龄\nfrom students\nwhere 专业 <> \"计算机\"",
+                "points": ["用 <> 表示“不等于”，结果得 5 条（物理 2 人 + 数学 3 人）。"]
+              },
+              {
+                "id": "simple-ex7",
+                "title": "例7：1997年及以前出生女生",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select 姓名, 出生年月 from students\nwhere 出生年月 < #1998/1/1# and 性别 = \"女\"",
+                "points": ["1997 年（包括 1997 年）以前即 < #1998/1/1#，结果：姜沛琪、杨梦逸。"]
+              }
+            ]
+          },
+          {
+            "id": "simple-order",
+            "title": "3. 排序（order by 子句）",
+            "subtitle": "asc 升序（默认）· desc 降序",
+            "syntax": "order by 专业 asc, 助学金 desc",
+            "points": [
+              "asc 表示升序，desc 表示降序，省略默认为升序。",
+              "可指定多个排序关键字：上例中“专业”是第一排序关键字；专业相同时再按“助学金”降序（第二排序关键字）。"
+            ],
+            "children": [
+              {
+                "id": "simple-ex8",
+                "title": "例8：党员按助学金升序",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select 学号, 姓名, 助学金 from students\nwhere 党员 = true order by 助学金",
+                "points": ["省略 asc 默认升序，结果依次为：黎敏艳 460 → 程玲 600 → 邓倩梅 620 → 庄前 660。"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "group",
+        "branchColor": "violet",
+        "title": "5.4.2 分组查询与多表连接",
+        "subtitle": "group by · having · 连接条件",
+        "points": ["汇总分组统计（单列/多列分组、having 组过滤）以及多表等值连接查询。"],
+        "children": [
+          {
+            "id": "group-single",
+            "title": "1. 单列分组（group by）",
+            "subtitle": "值相同分一组，每组一条记录",
+            "badge": "example",
+            "badgeLabel": "例1",
+            "syntax": "Select 专业, count(*) as 学生人数\nfrom students\ngroup by 专业",
+            "points": [
+              "把某一列上值相同的记录分在一组，一组产生一条记录。",
+              "students 共 3 个专业，按专业分组后产生 3 条记录：计算机 4、数学 3、物理 2。"
+            ]
+          },
+          {
+            "id": "group-multi",
+            "title": "2. 多列分组",
+            "subtitle": "多个列值都相同才分一组",
+            "badge": "example",
+            "badgeLabel": "例2",
+            "syntax": "Select 专业, 性别, avg(助学金) as 平均助学金\nfrom students\ngroup by 专业, 性别",
+            "points": [
+              "group by 后可有多个列名，把这些列上值都相同的记录分为一组。",
+              "9 条学生记录按 (专业, 性别) 分成 5 组：计算机女 600、数学男 560、数学女 680、物理男 800、物理女 660。"
+            ]
+          },
+          {
+            "id": "group-having",
+            "title": "3. 分组后过滤（having 子句）",
+            "subtitle": "一般含合计函数，区别于 where",
+            "badge": "exam",
+            "badgeLabel": "高频考点",
+            "syntax": "Select 学号, count(*) as 课程数\nfrom scores\ngroup by 学号\nhaving count(*) >= 2",
+            "points": [
+              "用来对【分组后的结果】进行过滤，不是对分组之前的表或视图进行过滤。",
+              "having 后的过滤条件中一般都要有合计函数。",
+              "对比：where 分组前过滤记录（行）；having 分组后过滤组。"
+            ]
+          },
+          {
+            "id": "group-join",
+            "title": "4. 多表连接查询（例4、例5）",
+            "subtitle": "关联条件 + 同名字段表名前缀",
+            "badge": "fix",
+            "badgeLabel": "易错考点",
+            "points": [
+              "数据分布在两表时，在 where 中写关联条件：students.学号 = scores.学号。",
+              "未匹配记录丢弃：scores 中没有 160103（张智忠）的记录，连接结果里不出现该学生。",
+              "⚠ 同名字段前缀：两表都有“学号”字段时，Select 中必须加表名前缀（如 students.学号），以区分来自哪个表。"
+            ],
+            "children": [
+              {
+                "id": "group-ex4",
+                "title": "例4：连接 students 与 scores",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select students.学号, 姓名, 课程, 成绩\nfrom students, scores\nwhere students.学号 = scores.学号",
+                "points": ["共输出 14 条记录（图 5-19），张智忠因无成绩记录未出现。"]
+              },
+              {
+                "id": "group-ex5",
+                "title": "例5：连接 + 课程筛选",
+                "badge": "example",
+                "badgeLabel": "例题",
+                "syntax": "Select students.学号, 姓名, 成绩\nfrom students, scores\nwhere students.学号 = scores.学号 and 课程 = \"高等数学\"",
+                "points": ["关联条件与筛选条件用 and 组合；结果（图 5-20）：王涛 76、丁保华 77、程玲 67、杨梦逸 75。"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "tables": [
+    {
+      "id": "tbl-students",
+      "title": "students 表（图 5-6）",
+      "subtitle": "(学号, 姓名, 性别, 党员, 专业, 出生年月, 助学金) · 共 9 条",
+      "columns": ["学号", "姓名", "性别", "党员", "专业", "出生年月", "助学金"],
+      "rows": [
+        ["160001", "王涛", "男", "否", "物理", "1998/1/21", "¥800.00"],
+        ["160002", "庄前", "女", "是", "物理", "1998/9/21", "¥660.00"],
+        ["160101", "丁保华", "男", "否", "数学", "1998/4/18", "¥580.00"],
+        ["160102", "姜沛琪", "女", "否", "数学", "1997/12/2", "¥680.00"],
+        ["160103", "张智忠", "男", "否", "数学", "1996/8/6", "¥540.00"],
+        ["160201", "程玲", "女", "是", "计算机", "1998/11/14", "¥600.00"],
+        ["160202", "黎敏艳", "女", "是", "计算机", "1999/2/21", "¥460.00"],
+        ["160203", "邓倩梅", "女", "是", "计算机", "1998/4/28", "¥620.00"],
+        ["160204", "杨梦逸", "女", "否", "计算机", "1997/12/15", "¥720.00"]
+      ],
+      "note": "提示：160103（张智忠）在 scores 表中无选课记录，因此多表连接查询时不会出现在结果里。"
+    },
+    {
+      "id": "tbl-scores",
+      "title": "scores 表（图 5-6）",
+      "subtitle": "(学号, 课程, 成绩) · 共 14 条",
+      "columns": ["学号", "课程", "成绩"],
+      "rows": [
+        ["160001", "大学计算机基础", "82"],
+        ["160001", "高等数学", "76"],
+        ["160002", "大学计算机基础", "90"],
+        ["160101", "高等数学", "77"],
+        ["160102", "大学计算机基础", "68"],
+        ["160102", "C/C++程序设计", "85"],
+        ["160102", "大学英语", "56"],
+        ["160201", "计算机导论", "87"],
+        ["160201", "高等数学", "67"],
+        ["160202", "计算机导论", "53"],
+        ["160203", "英语", "71"],
+        ["160204", "计算机导论", "66"],
+        ["160204", "高等数学", "75"],
+        ["160204", "英语", "82"]
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "cmp-dml",
+      "title": "三大更新命令对比（Insert / Delete / Update）",
+      "columns": ["命令", "作用", "基本语法", "省略条件/字段的影响"],
+      "rows": [
+        ["Insert", "插入一条记录", "Insert into 表名 (字段) Values (常量)", "全字段有值时可省字段名；未列字段取 NULL；自动编号字段不能写"],
+        ["Delete", "删除记录（不删表）", "Delete from 表名 [where 条件]", "省去 where 会清空所有记录，但保留表结构"],
+        ["Update", "修改记录（一次一表）", "Update 表名 set 字段=表达式 [where 条件]", "省去 where 会修改表中所有记录；跨表需执行两次"]
+      ],
+      "tip": "记忆口诀：增 into…values，删 from…where，改 set…=…where。"
+    },
+    {
+      "id": "cmp-del-drop",
+      "title": "易混对比：Delete vs Drop table",
+      "columns": ["对比项", "Delete from 表名", "Drop table 表名"],
+      "rows": [
+        ["删除对象", "表中的记录（数据行）", "整张表（结构 + 数据）"],
+        ["表是否还在", "还在（空表）", "彻底删除，不存在了"],
+        ["能否加 where", "可以", "不可以"]
+      ],
+      "tip": "原讲义手写批注误写了“Delete 可以删除表本身”，考前一定要分清！"
+    },
+    {
+      "id": "cmp-where-having",
+      "title": "易混对比：where vs having",
+      "columns": ["对比项", "where 子句", "having 子句"],
+      "rows": [
+        ["作用时机", "分组前过滤", "分组后过滤"],
+        ["过滤对象", "单条记录（行）", "group by 分出的组"],
+        ["常见条件", "普通字段比较、表连接", "通常包含合计函数（如 count(*) >= 2）"],
+        ["是否依赖 group by", "否，可单独使用", "通常跟在 group by 后面"]
+      ]
+    },
+    {
+      "id": "cmp-const",
+      "title": "Access SQL 常用常量定界符",
+      "columns": ["数据类型", "书写格式", "示例"],
+      "rows": [
+        ["字符型 / 文本型", "单引号 ' ' 或双引号 \" \"", "\"计算机\"、'女'"],
+        ["日期 / 时间型", "井号 #...#", "#98/12/28#、#1998/1/1#"],
+        ["是 / 否型（布尔）", "直接写关键字", "True/False、Yes/No、On/Off"],
+        ["数值型", "直接写数字", "220、70、30"]
+      ],
+      "tip": "Access 中不等于是 <>，区间 [18,20] 用 between 18 and 20（含两端点）。"
+    }
+  ],
+  "flashcards": [
+    {
+      "id": "fc-1",
+      "nodeId": "upd-delete",
+      "category": "批注纠错",
+      "front": "省略 where 的 Delete from 表名，会把表本身删掉吗？",
+      "back": "不会！它只删除表中的所有记录（清空数据），表结构依然保留。要删除表本身需用 Drop table。",
+      "code": "Delete from 表名 [where 条件]"
+    },
+    {
+      "id": "fc-2",
+      "nodeId": "upd-insert",
+      "category": "高频考点",
+      "front": "Insert 语句中，“自动编号型”字段怎么处理？未出现的普通字段取什么值？",
+      "back": "自动编号型字段【不能插入】，也不能出现在 Insert 中（自动生成，否则出错）；除它之外未出现的字段取空值 NULL。"
+    },
+    {
+      "id": "fc-3",
+      "nodeId": "upd-insert-const",
+      "category": "易错",
+      "front": "Access SQL 中，字符型、日期型、是/否型常量分别怎么表示？",
+      "back": "字符型：单引号或双引号；日期型：#YY/MM/DD# 或 #YYYY/MM/DD#（别漏了 #！）；是/否型：True/False、Yes/No、On/Off。",
+      "code": "Values (\"120301\", True, #98/12/28#, 220)"
+    },
+    {
+      "id": "fc-4",
+      "nodeId": "upd-update",
+      "category": "高频考点",
+      "front": "Update 一次能同时修改两张表吗？改主表学号会带来什么问题？",
+      "back": "一次只能修改【一个表】。如果改了 students.学号 但没改 scores.学号，会破坏数据库数据一致性，需执行两条 Update 分别修改。"
+    },
+    {
+      "id": "fc-5",
+      "nodeId": "sel-core",
+      "category": "必背框架",
+      "front": "Select 语句由哪 4 部分组成？哪部分必选？",
+      "back": "① Select … from …（必选）；② where（可选）；③ group by … [having …]（可选）；④ order by … [asc|desc]（可选）。",
+      "code": "Select [all|distinct] 目标列 from 表名\n[where 条件]\n[group by 列名1 [having 过滤]]\n[order by 列名2 [asc|desc]]"
+    },
+    {
+      "id": "fc-6",
+      "nodeId": "simple-cols",
+      "category": "高频考点",
+      "front": "Select 中 distinct 和 * 各自有什么作用？",
+      "back": "* 表示选择表中所有字段；distinct 用来去除查询结果中的重复记录（all 为默认，允许重复）。"
+    },
+    {
+      "id": "fc-7",
+      "nodeId": "simple-where",
+      "category": "手写笔记",
+      "front": "“年龄在 18~20 之间（含边界）”和“非计算机专业”在 Access SQL 里怎么写？",
+      "back": "区间：年龄 between 18 and 20（等价于 年龄 >= 18 and 年龄 <= 20）；不等于用 <>。",
+      "code": "where 年龄 between 18 and 20\nwhere 专业 <> \"计算机\""
+    },
+    {
+      "id": "fc-8",
+      "nodeId": "simple-order",
+      "category": "高频考点",
+      "front": "order by 省略排序关键字时默认怎么排？多列排序怎么生效？",
+      "back": "默认升序（asc）；desc 为降序。多列时先按第一关键字排，值相同再按第二关键字排。",
+      "code": "order by 专业 asc, 助学金 desc"
+    },
+    {
+      "id": "fc-9",
+      "nodeId": "group-having",
+      "category": "高频考点",
+      "front": "where 子句和 having 子句最核心的区别是什么？",
+      "back": "where 在分组前过滤单条记录（行）；having 在 group by 分组后过滤【组】，且条件里一般含合计函数。",
+      "code": "group by 学号 having count(*) >= 2"
+    },
+    {
+      "id": "fc-10",
+      "nodeId": "group-join",
+      "category": "易错考点",
+      "front": "多表连接时，两表都有“学号”字段怎么办？如果某学生在 scores 无记录会怎样？",
+      "back": "① Select 中必须加表名前缀（如 students.学号）避免歧义；② 在另一表没有匹配记录的行（如张智忠 160103）最终不会出现在结果里。"
+    }
+  ],
+  "quiz": [
+    {
+      "id": "q-1",
+      "nodeId": "upd-delete",
+      "type": "judge",
+      "tag": "批注纠错",
+      "question": "在 SQL 中执行 `Delete from students`（省略 where 子句）会连同 students 表本身一起删除。",
+      "answer": false,
+      "explanation": "错误！Delete 只删除表中的记录数据，省略 where 会清空整张表的记录，但 students 表结构本身依然存在。删表本身需用 Drop table。"
+    },
+    {
+      "id": "q-2",
+      "nodeId": "upd-insert",
+      "type": "single",
+      "tag": "高频考点",
+      "question": "关于 SQL 的 Insert 命令，下列说法正确的是（ ）。",
+      "options": [
+        "自动编号型字段必须手动指定值，否则出错",
+        "除了自动编号型外，未出现的字段取空值 NULL",
+        "任何情况下都不能省略字段名列表",
+        "一次 Insert 只能省略一个字段"
+      ],
+      "answer": 1,
+      "explanation": "自动编号型字段不能插入、不能出现在 Insert 中；其余未出现的字段取 NULL；所有字段都有值时，字段名连同两边括号可以省略。"
+    },
+    {
+      "id": "q-3",
+      "nodeId": "upd-insert-const",
+      "type": "single",
+      "tag": "易错",
+      "question": "在 Access SQL 中，表示 1998 年 12 月 28 日这个日期型常量，正确的写法是（ ）。",
+      "options": [
+        "\"98/12/28\"",
+        "'1998-12-28'",
+        "#98/12/28#",
+        "(1998/12/28)"
+      ],
+      "answer": 2,
+      "explanation": "Access 中日期型常量必须用两侧井号 # 括起来，格式为 #YY/MM/DD# 或 #YYYY/MM/DD#。"
+    },
+    {
+      "id": "q-4",
+      "nodeId": "upd-update",
+      "type": "judge",
+      "tag": "高频考点",
+      "question": "Update 语句一次只能修改一张表；如果修改了 students 表中的学号而未同步修改 scores 表，可能会破坏数据一致性。",
+      "answer": true,
+      "explanation": "正确！教材明确指出解决方式是执行两个 Update 语句，分别对两个表进行修改。"
+    },
+    {
+      "id": "q-5",
+      "nodeId": "sel-core",
+      "type": "single",
+      "tag": "必背框架",
+      "question": "在完整的 Select 语句语法结构中，唯一不可缺少的基本部分是（ ）。",
+      "options": [
+        "Select … from …",
+        "where 条件表达式",
+        "group by 列名",
+        "order by 列名"
+      ],
+      "answer": 0,
+      "explanation": "Select 目标列 from 表名（或查询）是必选基本部分，where、group by/having、order by 都是可选子句。"
+    },
+    {
+      "id": "q-6",
+      "nodeId": "simple-cols",
+      "type": "single",
+      "tag": "高频考点",
+      "question": "要查询 students 表中有哪些专业，且结果中不出现重复值，应使用哪个关键字？",
+      "options": [
+        "all",
+        "distinct",
+        "group",
+        "unique"
+      ],
+      "answer": 1,
+      "explanation": "distinct 用于去除重复记录（例2：Select distinct 专业 from students）；all 为默认值，允许重复。"
+    },
+    {
+      "id": "q-7",
+      "nodeId": "simple-where",
+      "type": "single",
+      "tag": "手写笔记",
+      "question": "条件 `年龄 between 18 and 20` 等价于（ ）。",
+      "options": [
+        "年龄 > 18 and 年龄 < 20",
+        "年龄 >= 18 or 年龄 <= 20",
+        "年龄 >= 18 and 年龄 <= 20",
+        "年龄 > 18 and 年龄 <= 20"
+      ],
+      "answer": 2,
+      "explanation": "between A and B 是闭区间，包含 18 和 20 两个边界值。"
+    },
+    {
+      "id": "q-8",
+      "nodeId": "simple-order",
+      "type": "single",
+      "tag": "高频考点",
+      "question": "子句 `order by 专业 asc, 助学金 desc` 的含义是（ ）。",
+      "options": [
+        "先按专业降序，相同专业再按助学金升序",
+        "先按专业升序，相同专业再按助学金降序",
+        "只按助学金降序排列",
+        "专业和助学金同时升序排列"
+      ],
+      "answer": 1,
+      "explanation": "asc 为升序（默认），desc 为降序；专业是第一排序关键字，相同专业内再按助学金从大到小（desc）排序。"
+    },
+    {
+      "id": "q-9",
+      "nodeId": "group-having",
+      "type": "single",
+      "tag": "高频考点",
+      "question": "查询 scores 表中选修 2 门及以上课程的学生学号和课程数，筛选“课程数 >= 2”应写在哪个子句中？",
+      "options": [
+        "where count(*) >= 2",
+        "having count(*) >= 2",
+        "order by count(*) >= 2",
+        "distinct count(*) >= 2"
+      ],
+      "answer": 1,
+      "explanation": "对 group by 分组后的结果进行过滤，并且涉及合计函数 count(*)，必须使用 having 子句。"
+    },
+    {
+      "id": "q-10",
+      "nodeId": "group-join",
+      "type": "single",
+      "tag": "易错考点",
+      "question": "执行 `Select students.学号, 姓名, 课程, 成绩 from students, scores where students.学号 = scores.学号` 时，学号为 160103（张智忠）在 scores 中没有记录，结果会怎样？",
+      "options": [
+        "仍然输出张智忠，课程和成绩显示 NULL",
+        "系统报错并中止查询",
+        "最终结果中不产生张智忠的记录",
+        "自动在 scores 中为他补一条 0 分记录"
+      ],
+      "answer": 2,
+      "explanation": "等值内连接中，没有匹配记录的行不会产生结果记录（如图 5-18/5-19）。同时因为两表都有“学号”，Select 中必须加表名前缀 students.学号。"
+    }
+  ]
+}

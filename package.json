@@ -1,0 +1,20 @@
+{
+  "name": "studymap-pwa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StudyMap · 智图复习本（PWA + Capacitor Android APK）",
+  "type": "module",
+  "scripts": {
+    "build:www": "node ./scripts/prepare-www.mjs",
+    "cap:add:android": "npm run build:www && npx cap add android",
+    "cap:sync": "npm run build:www && npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.1",
+    "@capacitor/core": "6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.1"
+  }
+}
