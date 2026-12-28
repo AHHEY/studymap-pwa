@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createDefaultState, removePack, scopedWrongKeys, mergeBackupState, buildBackupPayload } from '../js/storage.js';
 import { parseImportPayload } from '../js/importer.js';
 
@@ -28,14 +27,17 @@ test('deleting a chapter clears its records without changing the original', () =
 });
 test('backup round trip preserves notes and a coherent score', () => {
   const backup = parse(buildBackupPayload(state)).state;
-  const merged = mergeBackupState({ ...state, quizStats: { answered: 10, correct: 4 } },
+  const merged = mergeBackupState({ ...state, scores: { "a::score": { answered: 10, correct: 4 } } },
     { ...backup, notes: { 'a::n': 'old' }, quizStats: { answered: 9, correct: 8 } });
   assert.equal(merged.notes['a::n'], 'A');
   assert.deepEqual(merged.quizStats, { answered: 10, correct: 4 });
 });
-test('built-in JSON can be imported from a backup', () => {
-  const sql = JSON.parse(readFileSync(new URL('../data/ch5-sql.json', import.meta.url)));
-  assert.equal(parse(buildBackupPayload({ ...state, packs: [sql] })).state.packs[0].quiz.length, 10);
+test('old aggregates are discarded once without dropping personal data', () => {
+  const legacy = { ...state, version: 1, quizStats: { answered: 21, correct: 17 } };
+  const next = mergeBackupState(createDefaultState(), legacy);
+  assert.equal(next.quizStats.answered, 0);
+  assert.deepEqual(next.notes, state.notes);
+  assert.deepEqual(next.wrongBook, state.wrongBook);
 });
 test('generated IDs are distinct even in a single batch', () => {
   const result = parse([pack, pack]);

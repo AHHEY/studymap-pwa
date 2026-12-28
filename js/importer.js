@@ -71,6 +71,13 @@ function newId(prefix) {
   return prefix + '-' + crypto.getRandomValues(new Uint32Array(4)).join('-');
 }
 
+function validateQuestion(q) {
+  const valid = q.type === 'judge' ? typeof q.answer === 'boolean'
+    : q.type === 'single' && Array.isArray(q.options) && q.options.length >= 2
+      && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length;
+  if (!q.question || !valid) throw new Error('请检查题干、题型、选项和答案：' + q.id);
+}
+
 export function normalizePack(rawPack) {
   if (!rawPack || !rawPack.root || typeof rawPack.root !== 'object') {
     throw new Error('知识包缺少必需的 root 节点');
@@ -93,12 +100,7 @@ export function normalizePack(rawPack) {
     if (!card.front || !card.back) throw new Error('闪卡缺少正面或背面：' + card.id);
   }
   checkIds(rawPack.quiz || [], '题目');
-  for (const q of rawPack.quiz || []) {
-    const valid = q.type === 'judge' ? typeof q.answer === 'boolean'
-      : q.type === 'single' && Array.isArray(q.options) && q.options.length >= 2
-        && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length;
-    if (!q.question || !valid) throw new Error('请检查题干、题型、选项和答案：' + q.id);
-  }
+  for (const q of rawPack.quiz || []) validateQuestion(q);
   return {
     schema: 'studymap-pack/v1',
     id,
@@ -270,7 +272,7 @@ export function parseImportPayload(rawInput, titleOverride = '') {
     } catch (e) {
       throw new Error(`JSON 格式有误：${e.message}`);
     }
-    if (parsed?.schema === 'studymap-backup/v1') {
+    if (['studymap-backup/v1', 'studymap-backup/v2'].includes(parsed?.schema)) {
       const state = parsed.state;
       if (!Array.isArray(state?.packs)) throw new Error('备份缺少知识包列表');
       checkIds(state.packs, '知识包');
@@ -287,6 +289,43 @@ export function parseImportPayload(rawInput, titleOverride = '') {
       const stats = state.quizStats;
       if (stats && (!Number.isSafeInteger(stats.answered) || !Number.isSafeInteger(stats.correct)
           || stats.correct < 0 || stats.correct > stats.answered)) throw new Error('答题统计格式有误');
+      if (parsed.schema.endsWith('/v1')) state.version = 1;
+      else {
+        if (state.version !== 2 || !Number.isInteger(state.minutes) || state.minutes < 1 || state.minutes > 1440 ||
+            !Array.isArray(state.exams) || state.exams.some(e => !e?.name || typeof e.date !== 'string' || !Array.isArray(e.packs))) {
+          throw new Error('复习计划格式有误');
+        }
+        for (const field of ['records', 'mastery', 'scores', 'pace']) {
+          if (!state[field] || typeof state[field] !== 'object' || Array.isArray(state[field])) throw new Error('学习记录格式有误');
+        }
+        const ids = new Set(state.packs.map(p => p.id));
+        checkIds(state.exams, '考试');
+        for (const exam of state.exams) {
+          if (typeof exam.name !== 'string' || !Number.isFinite(Date.parse(exam.date+'T00:00:00Z')) ||
+              !exam.packs.every(id => ids.has(id))) throw new Error('考试范围或日期有误');
+        }
+        const invalidScore = v => !Number.isSafeInteger(v?.correct) || !Number.isSafeInteger(v?.answered) ||
+          v.correct < 0 || v.answered < v.correct;
+        if (Object.values(state.scores).some(invalidScore) ||
+            Object.values(state.pace).some(t => !Number.isFinite(t) || t <= 0) ||
+            Object.values(state.records).some(r => !Number.isInteger(r?.last) || !Number.isInteger(r.due) ||
+              !Number.isInteger(r.step) || !Number.isFinite(r.cost) || !Number.isFinite(r.errors)) ||
+            Object.values(state.mastery).some(m => !Number.isInteger(m?.streak))) {
+          throw new Error('复习记录或统计数据有误');
+        }
+        for (const paper of [state.paper, state.lastResult]) {
+          if (!paper) continue;
+          if (!Array.isArray(paper.items) || !Number.isInteger(paper.index) || paper.index < 0 ||
+              paper.index >= paper.items.length || !Number.isSafeInteger(paper.end)) throw new Error('试卷进度有误');
+          for (const item of paper.items) {
+            if (!ids.has(item?.pack) || !item.q?.id) throw new Error('试卷章节或题目有误');
+            validateQuestion(item.q);
+            const size = item.q.type === 'judge' ? 2 : item.q.options.length;
+            if (item.answer !== null && (!Number.isInteger(item.answer) || item.answer < 0 ||
+                 item.answer >= size)) throw new Error('作答记录有误');
+          }
+        }
+      }
       return { kind: 'backup', state };
     }
     if (Array.isArray(parsed)) {

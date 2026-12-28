@@ -64,7 +64,7 @@ export class MindMapController {
     this.viewport.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.mm-toggle') || e.target.closest('.map-fab-zoom')) return;
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      this.viewport.setPointerCapture(e.pointerId);
+      (e.target.closest('.mm-node') || this.viewport).setPointerCapture(e.pointerId);
 
       if (this.pointers.size === 1) {
         this.isDragging = true;
@@ -139,6 +139,14 @@ export class MindMapController {
     }, { passive: false });
   }
 
+  clear() {
+    this.root = null;
+    this.selectedId = null;
+    this.nodesEl.replaceChildren();
+    this.linksEl.replaceChildren();
+    for (const map of [this.nodeMap,this.parentMap,this.colorMap,this.posMap,this.collapsed]) map.clear();
+  }
+
   setPack(pack, getNodeMeta) {
     this.packId = pack.id;
     this.root = pack.root;
@@ -161,7 +169,7 @@ export class MindMapController {
     index(this.root, null, 0, 'var(--primary)');
     this.selectedId = this.root.id;
     this.render();
-    requestAnimationFrame(() => this.fit());
+    requestAnimationFrame(() => this.fit(true));
   }
 
   expandAncestors(id) {
@@ -180,13 +188,13 @@ export class MindMapController {
       }
     });
     this.render();
-    requestAnimationFrame(() => this.fit());
+    requestAnimationFrame(() => this.fit(true));
   }
 
   expandAll() {
     this.collapsed.clear();
     this.render();
-    requestAnimationFrame(() => this.fit());
+    requestAnimationFrame(() => this.fit(true));
   }
 
   setSearch(term) {
@@ -248,13 +256,21 @@ export class MindMapController {
     this.applyTransform();
   }
 
-  fit() {
+  fit(readable = false) {
     const vw = this.viewport.clientWidth || 360;
     const vh = this.viewport.clientHeight || 480;
     const sw = parseFloat(this.stage.style.width) || 600;
     const sh = parseFloat(this.stage.style.height) || 400;
     const pad = vw < 640 ? 16 : 28;
     const s = Math.min((vw - pad * 2) / sw, (vh - pad * 2) / sh, 1.0);
+    if (readable && this.root && s < .78 && vw < 640 && this.posMap.has(this.root.id)) {
+      const pos = this.posMap.get(this.root.id);
+      this.scale = .86;
+      this.panX = 12 - pos.x * this.scale;
+      this.panY = vh / 2 - (pos.y + pos.h/2) * this.scale;
+      this.applyTransform();
+      return;
+    }
     this.scale = Math.max(0.32, s);
     this.panX = Math.max(10, (vw - sw * this.scale) / 2);
     this.panY = Math.max(10, (vh - sh * this.scale) / 2);
@@ -337,7 +353,11 @@ export class MindMapController {
           </div>` : ''}
       `;
 
-      if (node.children && node.children.length > 0) {
+      if (this.mask?.has(node.id)) {
+        el.innerHTML = '<div class="mm-node-title">轻点揭晓</div>';
+        el.classList.add('masked');
+      }
+      if (!this.mask && node.children && node.children.length > 0) {
         const btn = document.createElement('button');
         const isCol = this.collapsed.has(node.id);
         btn.className = 'mm-toggle';
@@ -356,6 +376,10 @@ export class MindMapController {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this.dragMoved) return;
+        if (this.mask) {
+          this.reveal(node.id);
+          return;
+        }
         this.selectedId = node.id;
         this.render();
         if (this.onSelect) this.onSelect(node.id);

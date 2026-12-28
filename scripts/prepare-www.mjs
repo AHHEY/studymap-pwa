@@ -12,7 +12,6 @@ const ITEMS = [
   'manifest.webmanifest',
   'sw.js',
   'js',
-  'data',
   'icons',
 ];
 

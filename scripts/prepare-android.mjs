@@ -8,7 +8,7 @@ for (const file of ['MainActivity.java', 'StudyExport.java']) {
   fs.copyFileSync(path.join('scripts/android', file), path.join(dest, file));
 }
 const gradle = path.join(app, 'build.gradle');
-const version = Number(process.env.GITHUB_RUN_NUMBER || 1);
+const version = 100 + Number(process.env.GITHUB_RUN_NUMBER || 1);
 fs.writeFileSync(gradle, fs.readFileSync(gradle, 'utf8')
   .replace(/versionCode \d+/, 'versionCode ' + version)
-  .replace(/versionName "[^"]+"/, 'versionName "1.1.' + version + '"'));
+  .replace(/versionName "[^"]+"/, 'versionName "1.2.0"'));

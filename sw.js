@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'studymap-' + self.registration.scope + '-';
-const CACHE_NAME = CACHE_PREFIX + 'v3';
+const CACHE_NAME = CACHE_PREFIX + 'v4';
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,7 +9,9 @@ const APP_SHELL = [
   './js/importer.js',
   './js/mindmap.js',
   './js/app.js',
-  './data/ch5-sql.json',
+  './js/learning.js',
+  './js/study.js',
+  './js/recall.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

@@ -1,6 +1,6 @@
 {
-  "name": "StudyMap · 智图复习本",
-  "short_name": "智图复习",
+  "name": "StudyMap · 智图复习+",
+  "short_name": "智图复习+",
   "description": "可导入多章节知识包的手机思维导图、易错考点、记忆闪卡与自测刷题复习本（支持离线使用）。",
   "start_url": "./",
   "scope": "./",

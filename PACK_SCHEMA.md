@@ -9,7 +9,7 @@
   "schema": "studymap-pack/v1",
   "id": "unique-pack-id",
   "title": "章节标题",
-  "subject": "科目 / 分类（例如：专升本计算机 · 数据库技术）",
+  "subject": "科目 / 分类（例如：数据库技术）",
   "version": "1.0",
   "updatedAt": "2026-12-21",
   "description": "一句话简介",

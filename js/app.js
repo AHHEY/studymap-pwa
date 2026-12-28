@@ -14,7 +14,11 @@ import {
 } from './importer.js';
 import { MindMapController, escapeHtml, badgeClass } from './mindmap.js';
 
-const BUILTIN_URLS = ['./data/ch5-sql.json'];
+import { review, priority, statusOf } from './learning.js';
+import { createStudyUI, resetTimer, elapsed } from './study.js';
+import { createRecall } from './recall.js';
+
+const subject = pack => (pack.subject || '').replace(/^专升本计算机[ ·•｜|/-]*/, '').trim();
 
 const AI_PACK_PROMPT = `请把我提供的讲义/照片/笔记整理成一个可直接导入 StudyMap 的 JSON 知识包，严格只输出一个 \`\`\`json ... \`\`\` 代码块，符合以下结构（schema: "studymap-pack/v1"）：
 
@@ -66,7 +70,7 @@ const AI_PACK_PROMPT = `请把我提供的讲义/照片/笔记整理成一个可
 3. 至少生成 6~10 张 flashcards 和 6~10 道 quiz 覆盖高频考点与易错点；有易混概念时务必补到 comparisons。`;
 
 let state = loadState();
-let currentTab = 'map';
+let currentTab = 'home';
 let mapMode = 'tree'; // 'tree' | 'outline'
 let ptsScope = 'cur';
 let ptsFilter = 'all';
@@ -86,6 +90,16 @@ const mindmap = new MindMapController({
   linksEl: $('mm-links'),
   nodesEl: $('mm-nodes'),
   onSelect: (nodeId) => openDetail(nodeId, true),
+});
+
+const study = createStudyUI({
+  state: () => state, persist, navigate: switchTab, tab: () => currentTab,
+  notify: showToast, importPack: openImportModal, locate: jumpToPackNode,
+  wrong() { pracMode = 'wrong'; pracScope = 'all'; quizSession.keySig = ''; switchTab('practice'); },
+});
+const recall = createRecall(mindmap, {
+  closeDetail,
+  assess(node, rate) { review(state, getActivePack(), 'node', node, rate, elapsed()); persist(); },
 });
 
 function showToast(msg) {
@@ -144,7 +158,7 @@ function getActivePack() {
 function getNodeMeta(packId, nodeId) {
   const k = itemKey(packId, nodeId);
   return {
-    status: state.nodeStatus[k] || 'unseen',
+    status: statusOf(state,k),
     starred: Boolean(state.stars[k]),
     hasNote: Boolean((state.notes[k] || '').trim()),
     note: state.notes[k] || '',
@@ -180,26 +194,46 @@ function persist(next = state) {
 }
 
 function replaceLibrary(next) {
+  recall.exit();
   next.wrongBook = [...scopedWrongKeys(next, true)];
   if (!persist(next)) return false;
-  flashSession.keySig = '';
-  quizSession.keySig = '';
+  flashSession = { queue: [], keySig: '' };
+  quizSession = { items: [], keySig: '' };
+  $('practice-body').replaceChildren();
+  $('paper-view').replaceChildren();
+  $('map-search').value = '';
+  $('map-search-clear').classList.add('hidden');
+  $('btn-map-imp').classList.remove('active');
+  mindmap.searchTerm = '';
+  mindmap.importantOnly = false;
   closeDetail();
   updateHeader();
   const pack = getActivePack();
   if (pack) mindmap.setPack(pack, (nid) => getNodeMeta(pack.id, nid));
+  else {
+    mindmap.clear();
+    $('outline-content').replaceChildren();
+    $('detail-body').replaceChildren();
+    switchTab('home');
+  }
   return true;
 }
 
 function updateHeader() {
   const pack = getActivePack();
   if (!pack) {
-    $('header-title').textContent = '智图复习本';
+    $('btn-map-tables').classList.add('hidden');
+    $('header-title').textContent = '智图复习+';
     $('header-sub').textContent = '请先导入一个知识包';
     return;
   }
+  if (currentTab === 'home') {
+    $('header-title').textContent = '智图复习+';
+    $('header-sub').textContent = new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
+    return;
+  }
   $('header-title').textContent = pack.title;
-  $('header-sub').textContent = pack.subject || pack.description || '离线可用 · 点击导图查看详情';
+  $('header-sub').textContent = subject(pack) || pack.description || '离线可用 · 点击导图查看详情';
   $('btn-map-tables').classList.toggle('hidden', !(pack.tables && pack.tables.length));
 }
 
@@ -217,24 +251,35 @@ function updateBadges() {
 }
 
 function switchTab(tab) {
+  if (!state.packs.length && ['map','practice','paper','points'].includes(tab)) {
+    showToast('请先导入学习资料');
+    tab = 'home';
+  }
+  recall.exit();
   currentTab = tab;
+  updateHeader();
   document.querySelectorAll('.tab-view').forEach((el) => el.classList.remove('active'));
   $(`view-${tab}`).classList.add('active');
   document.querySelectorAll('.nav-item').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tab);
+    btn.classList.toggle('active', btn.dataset.tab === ({points:'map',paper:'practice'}[tab] || tab));
   });
 
+  if (tab === 'home') study.dashboard();
+  if (tab === 'paper') study.openPaper();
   if (tab === 'library') renderLibrary();
   if (tab === 'map') {
     if (mapMode === 'tree') {
       mindmap.render();
-      requestAnimationFrame(() => mindmap.fit());
+      requestAnimationFrame(() => mindmap.fit(true));
     } else {
       renderOutline();
     }
   }
   if (tab === 'points') renderPoints();
-  if (tab === 'practice') renderPractice();
+  if (tab === 'practice') {
+    if (pracFlashFilter === 'todo') flashSession.keySig = '';
+    renderPractice();
+  }
   if (tab === 'progress') renderProgress();
 }
 
@@ -279,8 +324,8 @@ function calcPackStats(pack) {
   let examCount = 0;
   nodes.forEach(({ node }) => {
     const k = itemKey(pack.id, node.id);
-    if (state.nodeStatus[k] === 'mastered') mastered += 1;
-    if (state.nodeStatus[k] === 'review') review += 1;
+    if (statusOf(state,k) === 'mastered') mastered += 1;
+    if (statusOf(state,k) === 'review') review += 1;
     if (node.badge === 'fix') fixCount += 1;
     if (node.badge === 'exam') examCount += 1;
   });
@@ -312,9 +357,8 @@ function renderLibrary() {
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <h3 style="margin:0; font-size:15px; font-weight:700;">${escapeHtml(pack.title)}</h3>
               ${isCur ? '<span class="badge badge-note">当前</span>' : ''}
-              ${pack.builtin ? '<span class="badge badge-example">内置</span>' : ''}
             </div>
-            <div class="small muted" style="margin-top:3px;">${escapeHtml(pack.subject || '')} · 更新于 ${escapeHtml(pack.updatedAt || '')}</div>
+            <div class="small muted" style="margin-top:3px;">${subject(pack) ? escapeHtml(subject(pack)) + ' · ' : ''}更新于 ${escapeHtml(pack.updatedAt || '')}</div>
           </div>
           <span class="small" style="font-weight:700; color:var(--primary); white-space:nowrap;">${st.pct}%</span>
         </div>
@@ -331,7 +375,7 @@ function renderLibrary() {
           <button class="btn btn-sm btn-primary" data-act="open" data-id="${escapeHtml(pack.id)}">打开导图</button>
           <button class="btn btn-sm" data-act="points" data-id="${escapeHtml(pack.id)}">看易错/考点</button>
           <button class="btn btn-sm" data-act="export" data-id="${escapeHtml(pack.id)}">导出 JSON</button>
-          ${pack.builtin ? '' : `<button class="btn btn-sm btn-danger" data-act="delete" data-id="${escapeHtml(pack.id)}">删除</button>`}
+          <button class="btn btn-sm btn-danger" data-act="delete" data-id="${escapeHtml(pack.id)}">删除</button>
         </div>
       </div>
     `;
@@ -353,6 +397,7 @@ function renderLibrary() {
         downloadFile(`${pack.id}.json`, JSON.stringify(pack, null, 2));
       }
       if (act === 'delete') {
+        if (state.paper?.items.some(x => x.pack === id)) return showToast('请先提交包含此章节的模拟考试');
         if (!confirm(`删除「${pack.title}」及其笔记、星标、错题和学习进度？此操作无法撤销。`)) return;
         if (!replaceLibrary(removePack(state, id))) return;
         renderLibrary();
@@ -373,7 +418,7 @@ function updateMapModeUI() {
   if (!isTree) renderOutline();
   else {
     mindmap.render();
-    requestAnimationFrame(() => mindmap.fit());
+    requestAnimationFrame(() => mindmap.fit(true));
   }
 }
 
@@ -439,14 +484,16 @@ function openDetail(nodeId, openSheetOnMobile = true) {
     </div>
 
     <div>
-      <div class="small muted" style="font-weight:700; margin-bottom:6px;">掌握状态</div>
+      <div class="small muted" style="font-weight:700; margin-bottom:6px;">${state.nodeStatus[itemKey(pack.id,nodeId)]?'手动固定':'自动判断'} · 掌握状态</div>
       <div class="status-seg">
+        <button data-st="auto" class="${state.nodeStatus[itemKey(pack.id,nodeId)]?'':'active-mastered'}">恢复自动</button>
         <button data-st="unseen" class="${meta.status === 'unseen' ? 'active-unseen' : ''}">未学</button>
         <button data-st="review" class="${meta.status === 'review' ? 'active-review' : ''}">待复习</button>
         <button data-st="mastered" class="${meta.status === 'mastered' ? 'active-mastered' : ''}">已掌握</button>
       </div>
     </div>
 
+    ${node.children?.length?'<button id="branch-recall" class="btn">背诵这个分支</button>':''}
     ${node.syntax ? `
       <div>
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
@@ -483,6 +530,7 @@ function openDetail(nodeId, openSheetOnMobile = true) {
   `;
 
   const k = itemKey(pack.id, nodeId);
+  if ($('branch-recall')) $('branch-recall').onclick=()=>recall.start(node);
   $('btn-node-star').addEventListener('click', () => {
     if (state.stars[k]) delete state.stars[k];
     else state.stars[k] = true;
@@ -496,7 +544,7 @@ function openDetail(nodeId, openSheetOnMobile = true) {
   body.querySelectorAll('.status-seg button').forEach((btn) => {
     btn.addEventListener('click', () => {
       const st = btn.dataset.st;
-      if (st === 'unseen') delete state.nodeStatus[k];
+      if (st === 'auto') delete state.nodeStatus[k];
       else state.nodeStatus[k] = st;
       persist();
       mindmap.render();
@@ -648,6 +696,7 @@ function getScopedPacksForPractice() {
 }
 
 function renderPractice() {
+  $('open-paper').textContent = state.paper ? '继续模拟考试' : '模拟考试';
   updateBadges();
   $('prac-tab-flash').classList.toggle('active', pracMode === 'flash');
   $('prac-tab-quiz').classList.toggle('active', pracMode === 'quiz');
@@ -709,6 +758,7 @@ function renderFlashcards() {
   }
 
   const item = flashSession.queue[flashSession.index % flashSession.queue.length];
+  resetTimer();
   const st = state.flashStatus[item.key];
 
   body.innerHTML = `
@@ -755,7 +805,7 @@ function renderFlashcards() {
   body.querySelectorAll('button[data-rate]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const rate = btn.dataset.rate;
-      state.flashStatus[item.key] = rate;
+      review(state,item.pack,'card',item.fc,rate,elapsed());
       persist();
       if (rate === 'again') {
         flashSession.queue.push(item);
@@ -786,6 +836,7 @@ function renderQuiz(wrongOnly) {
         items.push({ pack, q, key });
       });
     });
+    if (wrongOnly) items.sort((a,b)=>priority(state,b.pack,b.q)-priority(state,a.pack,a.q));
     quizSession = { items, index: 0, selected: null, score: 0, finished: false, keySig: sig };
   }
 
@@ -813,6 +864,7 @@ function renderQuiz(wrongOnly) {
     return;
   }
 
+  resetTimer();
   const { pack, q, key } = quizSession.items[quizSession.index];
   const answered = quizSession.selected !== null;
   const options = q.type === 'judge' ? ['正确（✓）', '错误（×）'] : (q.options || []);
@@ -863,13 +915,8 @@ function renderQuiz(wrongOnly) {
     btn.addEventListener('click', () => {
       const choice = Number(btn.dataset.opt);
       quizSession.selected = choice;
-      state.quizStats.answered += 1;
-      if (choice === correctIdx) {
-        quizSession.score += 1;
-        state.quizStats.correct += 1;
-      } else if (!state.wrongBook.includes(key)) {
-        state.wrongBook.push(key);
-      }
+      if (choice === correctIdx) quizSession.score++;
+      review(state,pack,'quiz',q,choice===correctIdx?'mastered':'again',elapsed());
       persist();
       renderQuiz(wrongOnly);
     });
@@ -922,6 +969,7 @@ function renderProgress() {
 
   $('progress-packs').innerHTML = state.packs.map((p) => {
     const st = calcPackStats(p);
+    const score = state.scores[itemKey(p.id,'score')];
     return `
       <div>
         <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px;">
@@ -929,6 +977,7 @@ function renderProgress() {
           <span class="muted">${st.mastered}/${st.total}（${st.pct}%）</span>
         </div>
         <div class="progress-track"><div class="progress-fill" style="width:${st.pct}%"></div></div>
+        <div class="muted small">${score?'答对 '+score.correct+' / '+score.answered+' 题':'暂未答题'}</div>
       </div>
     `;
   }).join('') || '<div class="small muted">暂无章节</div>';
@@ -977,7 +1026,7 @@ function handleImportSubmit() {
   try {
     const result = parseImportPayload(raw, titleOv);
     if (result.kind === 'backup') {
-      if (!confirm('合并备份？冲突时保留本机知识包、笔记和进度。错题取并集，答题统计保留答题数较多的一份。')) return;
+      if (!confirm('合并备份？冲突时保留本机知识包、笔记和进度。错题取并集，旧版示例和旧版累计分不导入。')) return;
       if (!replaceLibrary(mergeBackupState(state, result.state))) return;
       applyTheme();
       closeImportModal();
@@ -988,9 +1037,10 @@ function handleImportSubmit() {
     const toAdd = result.kind === 'packs' ? result.packs : [result.pack];
     const packs = new Map(state.packs.map((p) => [p.id, p]));
     const conflicts = toAdd.filter((p) => packs.has(p.id));
+    if (state.paper?.items.some(x => conflicts.some(p => p.id === x.pack))) return showToast('请先提交包含此章节的模拟考试');
     if (conflicts.length && !confirm(`将替换 ${conflicts.length} 个同 ID 知识包，保留相同 ID 的学习记录。继续吗？`)) return;
     for (const p of toAdd) {
-      p.builtin = Boolean(packs.get(p.id)?.builtin);
+      delete p.builtin;
       packs.set(p.id, p);
     }
     const last = toAdd[toAdd.length - 1];
@@ -1047,6 +1097,9 @@ function bindUI() {
     persist();
   });
 
+  $('open-paper').onclick=()=>switchTab('paper');
+  $('recall-start').onclick=()=>recall.start(getActivePack().root);
+  $('points-open').onclick=()=>switchTab('points');
   // Map toolbar
   $('map-search').addEventListener('input', (e) => {
     const v = e.target.value;
@@ -1122,33 +1175,10 @@ function bindUI() {
   });
 }
 
-async function ensureBuiltinPacks() {
-  for (const url of BUILTIN_URLS) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) continue;
-      const pack = await res.json();
-      pack.builtin = true;
-      const idx = state.packs.findIndex((p) => p.id === pack.id);
-      if (idx < 0) state.packs.unshift(pack);
-      else if (state.packs[idx].builtin && state.packs[idx].version !== pack.version) {
-        state.packs[idx] = pack;
-      }
-    } catch (e) {
-      console.warn('Could not load builtin pack:', url, e);
-    }
-  }
-  if (!state.activePackId && state.packs.length) {
-    state.activePackId = state.packs[0].id;
-  }
-  state.wrongBook = [...scopedWrongKeys(state, true)];
-  persist();
-}
-
-async function init() {
+function init() {
   applyTheme();
   bindUI();
-  await ensureBuiltinPacks();
+  persist();
   updateHeader();
   updateBadges();
 
@@ -1157,7 +1187,7 @@ async function init() {
     mindmap.setPack(pack, (nid) => getNodeMeta(pack.id, nid));
     if (window.innerWidth >= 1024) openDetail(pack.root.id, false);
   }
-  switchTab('map');
+  switchTab('home');
 
   if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) {
     navigator.serviceWorker.register('./sw.js').catch((err) => {
