@@ -15,7 +15,7 @@
 
 ## 一、在电脑启动并让手机局域网预览
 
-在 `e:\workspace\Antig\studymap-pwa` 目录下运行：
+在项目根目录（`index.html` 所在的文件夹）打开终端，运行以下命令。
 
 ```powershell
 python -m http.server 8787 --bind 0.0.0.0
