@@ -1,4 +1,5 @@
-const CACHE_NAME = 'studymap-v2';
+const CACHE_PREFIX = 'studymap-' + self.registration.scope + '-';
+const CACHE_NAME = CACHE_PREFIX + 'v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -24,7 +25,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -46,13 +47,17 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(event.request).then((hit) => hit || caches.match('./index.html')))
+        .catch(async () => {
+          const cache = await caches.open(CACHE_NAME);
+          const hit = await cache.match(event.request);
+          return hit || (event.request.mode === 'navigate' ? cache.match('./index.html') : Response.error());
+        })
     );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then((hit) => {
+    caches.open(CACHE_NAME).then((cache) => cache.match(event.request)).then((hit) => {
       if (hit) return hit;
       return fetch(event.request).then((res) => {
         if (res.ok) {

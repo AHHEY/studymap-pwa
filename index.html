@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#3b5bdb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -37,6 +37,10 @@
     </header>
 
     <!-- Main Tab Views -->
+    <div id="save-warning" role="alert" hidden>
+      本地保存失败。请到「进度」导出备份，暂时不要退出。
+      <button class="btn btn-sm" id="retry-save">重试保存</button>
+    </div>
     <main class="app-main">
 
       <!-- Tab 1: Library -->
@@ -238,7 +242,7 @@
     </div>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status"></div>
 
   <script type="module" src="./js/app.js"></script>
 </body>

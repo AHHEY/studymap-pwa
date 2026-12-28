@@ -929,6 +929,8 @@ button, input, textarea, select {
 
 /* Toast */
 .toast {
+  width: max-content;
+  overflow-wrap: anywhere;
   position: fixed;
   left: 50%;
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px);
@@ -957,3 +959,19 @@ button, input, textarea, select {
   line-height: 1.6;
 }
 .hidden { display: none !important; }
+#save-warning {
+  padding: 8px 12px;
+  background: var(--exam-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .input, .textarea, .map-search-wrap input { font-size: 16px; }
+  #view-practice .chip, #view-practice .seg button, #view-practice .btn,
+  .modal-card .btn, .detail-sheet .btn, .status-seg button { min-height: 44px; }
+  #prac-extra-filter { flex-wrap: wrap; }
+  #practice-body, .detail-body, .modal-body { overflow-wrap: anywhere; }
+  .detail-sheet { max-height: 90dvh; }
+  .modal-card { max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .flash-card { min-height: clamp(206px, 35dvh, 320px); }
+}

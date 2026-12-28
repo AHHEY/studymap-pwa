@@ -10,6 +10,8 @@ on:
 
 jobs:
   build-apk:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
 
     steps:
@@ -28,7 +30,10 @@ jobs:
           java-version: '17'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+
+      - name: Test library and imports
+        run: npm test
 
       - name: Prepare static web bundle (www)
         run: npm run build:www
@@ -39,6 +44,7 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          node scripts/prepare-android.mjs
 
       - name: Apply StudyMap launcher icons
         run: |
@@ -54,18 +60,31 @@ jobs:
             done
           fi
 
-      - name: Build Debug APK
+      - name: Build release APK
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
-      - name: Copy APK to friendly filename
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk ./StudyMap-debug.apk
+      - name: Sign and verify release
+        env:
+          KEYSTORE: ${{ secrets.STUDYMAP_KEYSTORE }}
+          STORE_PASSWORD: ${{ secrets.STUDYMAP_STORE_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          key="$RUNNER_TEMP/studymap.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          unset KEYSTORE
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias studymap --ks-pass env:STORE_PASSWORD --out StudyMap-Plus.apk aligned.apk
+          "$tools/apksigner" verify --print-certs StudyMap-Plus.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: StudyMap-Android-APK
-          path: ./StudyMap-debug.apk
+          path: ./StudyMap-Plus.apk
           retention-days: 30

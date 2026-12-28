@@ -5,6 +5,8 @@ import {
   flattenNodes,
   buildBackupPayload,
   mergeBackupState,
+  removePack,
+  scopedWrongKeys,
 } from './storage.js';
 import {
   parseImportPayload,
@@ -113,7 +115,16 @@ function fallbackCopy(text, msg) {
   ta.remove();
 }
 
-function downloadFile(filename, content, mime = 'application/json') {
+async function downloadFile(filename, content, mime = 'application/json') {
+  if (window.Capacitor?.isNativePlatform?.()) {
+    try {
+      const result = await window.Capacitor.nativePromise('StudyExport', 'save', { filename, content, mime });
+      showToast(result.saved ? '文件已保存' : '已取消保存');
+    } catch {
+      showToast('文件保存失败，请检查存储空间或更换位置');
+    }
+    return;
+  }
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -123,6 +134,7 @@ function downloadFile(filename, content, mime = 'application/json') {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 500);
+  showToast('已请求下载，请检查下载列表');
 }
 
 function getActivePack() {
@@ -151,9 +163,32 @@ function applyTheme() {
   }
 }
 
-function persist() {
-  saveState(state);
+let noteTimer;
+function flushNote() {
+  if (noteTimer) persist();
+}
+
+function persist(next = state) {
+  clearTimeout(noteTimer);
+  noteTimer = null;
+  const saved = saveState(next);
+  if (saved) state = next;
+  if (saved || next === state) $('save-warning').hidden = saved;
+  if (!saved) showToast(next === state ? '保存失败，请先导出备份' : '无法保存，操作未生效。请检查可用空间');
   updateBadges();
+  return saved;
+}
+
+function replaceLibrary(next) {
+  next.wrongBook = [...scopedWrongKeys(next, true)];
+  if (!persist(next)) return false;
+  flashSession.keySig = '';
+  quizSession.keySig = '';
+  closeDetail();
+  updateHeader();
+  const pack = getActivePack();
+  if (pack) mindmap.setPack(pack, (nid) => getNodeMeta(pack.id, nid));
+  return true;
 }
 
 function updateHeader() {
@@ -177,7 +212,8 @@ function updateBadges() {
   } else {
     dot.classList.add('hidden');
   }
-  $('wrong-count-pill').textContent = wrongCount > 0 ? `(${wrongCount})` : '';
+  const count = pracScope === 'all' ? wrongCount : scopedWrongKeys(state, false).size;
+  $('wrong-count-pill').textContent = count ? `(${count})` : '';
 }
 
 function switchTab(tab) {
@@ -315,19 +351,11 @@ function renderLibrary() {
       }
       if (act === 'export') {
         downloadFile(`${pack.id}.json`, JSON.stringify(pack, null, 2));
-        showToast('已导出知识包 JSON');
       }
       if (act === 'delete') {
-        if (!confirm(`确定删除知识包「${pack.title}」吗？`)) return;
-        state.packs = state.packs.filter((p) => p.id !== id);
-        if (state.activePackId === id) {
-          state.activePackId = state.packs[0]?.id || null;
-        }
-        persist();
-        updateHeader();
+        if (!confirm(`删除「${pack.title}」及其笔记、星标、错题和学习进度？此操作无法撤销。`)) return;
+        if (!replaceLibrary(removePack(state, id))) return;
         renderLibrary();
-        const cur = getActivePack();
-        if (cur) mindmap.setPack(cur, (nid) => getNodeMeta(cur.id, nid));
         showToast('已删除知识包');
       }
     });
@@ -458,11 +486,11 @@ function openDetail(nodeId, openSheetOnMobile = true) {
   $('btn-node-star').addEventListener('click', () => {
     if (state.stars[k]) delete state.stars[k];
     else state.stars[k] = true;
-    persist();
+    const saved = persist();
     mindmap.render();
     if (mapMode === 'outline') renderOutline();
     openDetail(nodeId, false);
-    showToast(state.stars[k] ? '已加入星标收藏 ★' : '已取消星标');
+    if (saved) showToast(state.stars[k] ? '已加入星标收藏 ★' : '已取消星标');
   });
 
   body.querySelectorAll('.status-seg button').forEach((btn) => {
@@ -483,11 +511,14 @@ function openDetail(nodeId, openSheetOnMobile = true) {
 
   $('node-note-input').addEventListener('input', (e) => {
     const val = e.target.value;
+    const hadNote = Boolean(state.notes[k]);
     if (val.trim()) state.notes[k] = val;
     else delete state.notes[k];
-    saveState(state);
-    mindmap.render();
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(flushNote, 300);
+    if (hadNote !== Boolean(state.notes[k])) mindmap.render();
   });
+  $('node-note-input').addEventListener('blur', flushNote);
 
   body.querySelectorAll('button[data-jump]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -617,6 +648,7 @@ function getScopedPacksForPractice() {
 }
 
 function renderPractice() {
+  updateBadges();
   $('prac-tab-flash').classList.toggle('active', pracMode === 'flash');
   $('prac-tab-quiz').classList.toggle('active', pracMode === 'quiz');
   $('prac-tab-wrong').classList.toggle('active', pracMode === 'wrong');
@@ -639,12 +671,13 @@ function renderPractice() {
     $('btn-quiz-restart').addEventListener('click', () => { quizSession.keySig = ''; renderPractice(); });
     renderQuiz(false);
   } else {
-    extra.innerHTML = state.wrongBook.length ? `<button class="btn btn-sm btn-danger" id="btn-clear-wrong">清空错题</button>` : '';
+    const keys = scopedWrongKeys(state, pracScope === 'all');
+    const scope = pracScope === 'all' ? '全部书库' : '本章';
+    extra.innerHTML = keys.size ? `<button class="btn btn-sm btn-danger" id="btn-clear-wrong">清空${scope}错题</button>` : '';
     if ($('btn-clear-wrong')) {
       $('btn-clear-wrong').addEventListener('click', () => {
-        if (!confirm('确认清空错题本吗？')) return;
-        state.wrongBook = [];
-        persist();
+        if (!confirm(`确定清空${scope}的 ${keys.size} 道错题吗？`)) return;
+        if (!persist({ ...state, wrongBook: state.wrongBook.filter((key) => !keys.has(key)) })) return;
         quizSession.keySig = '';
         renderPractice();
       });
@@ -731,7 +764,7 @@ function renderFlashcards() {
       flashSession.flipped = false;
       if (flashSession.index >= flashSession.queue.length) {
         showToast('太棒了！这一轮闪卡刷完啦~');
-        flashSession.index = 0;
+        flashSession.keySig = '';
       }
       renderFlashcards();
     });
@@ -759,7 +792,9 @@ function renderQuiz(wrongOnly) {
   const body = $('practice-body');
   if (!quizSession.items.length) {
     body.innerHTML = wrongOnly
-      ? '<div class="card empty-state">🎉 错题本是空的！继续保持~</div>'
+      ? (state.wrongBook.length
+        ? '<div class="card empty-state">本章没有错题，切换到「全部书库」可查看其他章节的错题。</div>'
+        : '<div class="card empty-state">🎉 错题本是空的！继续保持~</div>')
       : '<div class="card empty-state">当前章节暂无自测题，可以在“记忆翻卡”里复习，或导入带 quiz 字段的新知识包。</div>';
     return;
   }
@@ -843,11 +878,10 @@ function renderQuiz(wrongOnly) {
   if ($('btn-q-locate')) $('btn-q-locate').addEventListener('click', () => jumpToPackNode(pack.id, q.nodeId));
   if ($('btn-q-remove')) {
     $('btn-q-remove').addEventListener('click', () => {
-      state.wrongBook = state.wrongBook.filter((x) => x !== key);
-      persist();
+      if (!persist({ ...state, wrongBook: state.wrongBook.filter((x) => x !== key) })) return;
       showToast('已移出错题本');
       quizSession.keySig = '';
-      renderQuiz(true);
+      renderPractice();
     });
   }
   if ($('btn-q-next')) {
@@ -929,6 +963,7 @@ function renderProgress() {
 
 // --- Import & Tables Modals ---
 function openImportModal() {
+  $('import-file').value = '';
   $('import-file-name').textContent = '';
   $('import-text').value = '';
   $('import-title-override').value = '';
@@ -942,27 +977,24 @@ function handleImportSubmit() {
   try {
     const result = parseImportPayload(raw, titleOv);
     if (result.kind === 'backup') {
-      state = mergeBackupState(state, result.state);
-      persist();
-      updateHeader();
-      const cur = getActivePack();
-      if (cur) mindmap.setPack(cur, (nid) => getNodeMeta(cur.id, nid));
+      if (!confirm('合并备份？冲突时保留本机知识包、笔记和进度。错题取并集，答题统计保留答题数较多的一份。')) return;
+      if (!replaceLibrary(mergeBackupState(state, result.state))) return;
+      applyTheme();
       closeImportModal();
       showToast('备份已合并恢复 ✅');
       switchTab('library');
       return;
     }
     const toAdd = result.kind === 'packs' ? result.packs : [result.pack];
-    toAdd.forEach((p) => {
-      const idx = state.packs.findIndex((x) => x.id === p.id);
-      if (idx >= 0) state.packs[idx] = p;
-      else state.packs.push(p);
-    });
+    const packs = new Map(state.packs.map((p) => [p.id, p]));
+    const conflicts = toAdd.filter((p) => packs.has(p.id));
+    if (conflicts.length && !confirm(`将替换 ${conflicts.length} 个同 ID 知识包，保留相同 ID 的学习记录。继续吗？`)) return;
+    for (const p of toAdd) {
+      p.builtin = Boolean(packs.get(p.id)?.builtin);
+      packs.set(p.id, p);
+    }
     const last = toAdd[toAdd.length - 1];
-    state.activePackId = last.id;
-    persist();
-    updateHeader();
-    mindmap.setPack(last, (nid) => getNodeMeta(last.id, nid));
+    if (!replaceLibrary({ ...state, packs: [...packs.values()], activePackId: last.id })) return;
     closeImportModal();
     showToast(`已导入「${last.title}」🎉`);
     switchTab('map');
@@ -981,6 +1013,11 @@ function openTablesModal() {
 
 // --- Wiring ---
 function bindUI() {
+  window.addEventListener('pagehide', flushNote);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushNote();
+  });
+  $('retry-save').addEventListener('click', () => persist());
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
@@ -1056,13 +1093,11 @@ function bindUI() {
   // Backup / Export
   $('btn-export-backup').addEventListener('click', () => {
     downloadFile(`studymap-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(buildBackupPayload(state), null, 2));
-    showToast('已导出完整备份 JSON');
   });
   $('btn-export-md').addEventListener('click', () => {
     const pack = getActivePack();
     if (!pack) return;
     downloadFile(`${pack.id}.md`, packToMarkdown(pack), 'text/markdown');
-    showToast('已导出 Markdown 大纲');
   });
 
   // PWA Install Prompt (Android/Desktop Chrome)
@@ -1106,7 +1141,8 @@ async function ensureBuiltinPacks() {
   if (!state.activePackId && state.packs.length) {
     state.activePackId = state.packs[0].id;
   }
-  saveState(state);
+  state.wrongBook = [...scopedWrongKeys(state, true)];
+  persist();
 }
 
 async function init() {

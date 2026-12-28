@@ -1,6 +1,6 @@
 {
-  "appId": "com.studymap.review",
-  "appName": "智图复习",
+  "appId": "com.studymap.review.plus",
+  "appName": "智图复习+",
   "webDir": "www",
   "server": {
     "androidScheme": "https"

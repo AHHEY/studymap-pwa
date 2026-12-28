@@ -35,11 +35,11 @@ http://<电脑的局域网IP>:8787
 
 ### 方式 A：Cloudflare Pages（最快，国内访问一般不错）
 1. 注册并登录 Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Upload assets**；
-2. 把整个 `studymap-pwa` 文件夹直接拖进去上传（无需构建命令）；
+2. 运行 `npm run build:www`，只上传生成的 `www/`，不要上传项目目录、私人资料或签名文件。
 3. 部署完会得到一个 `https://xxx.pages.dev` 网址。
 
 ### 方式 B：GitHub Pages（最稳，方便以后直接更新）
-1. 新建一个 GitHub 仓库，把 `studymap-pwa` 里的全部文件推送到仓库根目录；
+1. 建立公开站点仓库，只发布 `npm run build:www` 生成的 `www/` 目录内的文件。
 2. 打开仓库 **Settings → Pages**，Source 选择 `Deploy from a branch`，分支选 `main` / `/ (root)`，保存；
 3. 约 1 分钟后得到 `https://<用户名>.github.io/<仓库名>/`。
 
@@ -52,11 +52,11 @@ http://<电脑的局域网IP>:8787
 
 仓库已经内置了 `package.json`、`capacitor.config.json`、`scripts/prepare-www.mjs` 和 `.github/workflows/build-apk.yml`：
 
-1. 在 GitHub 新建一个仓库（公开或私有都行）；
-2. 把 `studymap-pwa` 文件夹里的**全部内容**（注意包含隐藏的 `.github` 文件夹和 `.gitignore`）推送到仓库 `main` 分支；
+1. 在仓库 Actions Secrets 中设置 `STUDYMAP_KEYSTORE`（Base64 编码的 PKCS12，别名 studymap）及 `STUDYMAP_STORE_PASSWORD`（密钥与库使用相同密码）。后续版本需要沿用这份签名。
+2. 推送源代码、锁文件、测试和工作流到 main，提交前检查文件清单，排除 private-packs、个人备份和密钥。
 3. 打开仓库的 **Actions** 标签页，会自动开始运行 **Build Android APK**（也可以点进去手动点 **Run workflow**）；
 4. 等大约 3~5 分钟变成绿色对勾后，点进这次运行记录 → 在页面底部 **Artifacts** 里下载 `StudyMap-Android-APK`；
-5. 解压得到 `StudyMap-debug.apk`，发到安卓手机直接安装即可（系统提示“未知来源应用”时点继续安装）。
+5. 解压安装 `StudyMap-Plus.apk`。智图复习+ 使用独立包名，可与旧版并存。先从旧版「进度」导出完整 JSON，再在新版「进度」导入，核实资料后再考虑卸载旧版。若旧版无法导出，请保留旧版。
 
 > 说明：App 已自动在原生 Capacitor 环境跳过 Service Worker 注册；以后增加新章节**不需要重新打 APK**，直接在 App 里点 **书库 → ＋ 导入新大纲** 导入即可。
 

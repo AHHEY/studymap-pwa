@@ -32,8 +32,12 @@ function detectBadge(text) {
 }
 
 function normalizeNode(node, counter, depth = 0) {
+  if (!node || typeof node !== 'object' || Array.isArray(node)) throw new Error('导图节点格式有误');
+  if (node.children != null && !Array.isArray(node.children)) throw new Error('子节点应为数组');
   counter.n += 1;
   const id = node.id ? String(node.id) : `n-${counter.n}`;
+  if (counter.ids.has(id)) throw new Error('重复的节点 ID：' + id);
+  counter.ids.add(id);
   const out = {
     id,
     title: String(node.title || '未命名节点').trim(),
@@ -53,14 +57,48 @@ function normalizeNode(node, counter, depth = 0) {
   return out;
 }
 
+function checkIds(items, name) {
+  const ids = new Set();
+  for (const item of items) {
+    if (!item?.id || !String(item.id).trim()) throw new Error(name + '缺少 ID');
+    const id = String(item.id);
+    if (ids.has(id)) throw new Error(name + ' ID 重复：' + id);
+    ids.add(id);
+  }
+}
+
+function newId(prefix) {
+  return prefix + '-' + crypto.getRandomValues(new Uint32Array(4)).join('-');
+}
+
 export function normalizePack(rawPack) {
   if (!rawPack || !rawPack.root || typeof rawPack.root !== 'object') {
     throw new Error('知识包缺少必需的 root 节点');
   }
-  const counter = { n: 0, b: 0 };
+  const counter = { n: 0, b: 0, ids: new Set() };
   const root = normalizeNode(rawPack.root, counter, 0);
   const title = String(rawPack.title || root.title || '未命名章节').trim();
-  const id = rawPack.id ? String(rawPack.id) : `pack-${Date.now()}`;
+  const id = rawPack.id ? String(rawPack.id) : newId('pack');
+  if (!id.trim() || id.includes('::')) throw new Error('知识包 ID 不能为空或包含 ::');
+  for (const field of ['tables', 'comparisons', 'quiz', 'flashcards']) {
+    if (rawPack[field] != null && !Array.isArray(rawPack[field])) throw new Error(field + ' 应为数组');
+  }
+  for (const table of [...(rawPack.tables || []), ...(rawPack.comparisons || [])]) {
+    if (!Array.isArray(table?.columns) || !Array.isArray(table.rows) || !table.rows.every(Array.isArray)) {
+      throw new Error('表格缺少有效的 columns 或 rows');
+    }
+  }
+  checkIds(rawPack.flashcards || [], '闪卡');
+  for (const card of rawPack.flashcards || []) {
+    if (!card.front || !card.back) throw new Error('闪卡缺少正面或背面：' + card.id);
+  }
+  checkIds(rawPack.quiz || [], '题目');
+  for (const q of rawPack.quiz || []) {
+    const valid = q.type === 'judge' ? typeof q.answer === 'boolean'
+      : q.type === 'single' && Array.isArray(q.options) && q.options.length >= 2
+        && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length;
+    if (!q.question || !valid) throw new Error('请检查题干、题型、选项和答案：' + q.id);
+  }
   return {
     schema: 'studymap-pack/v1',
     id,
@@ -211,7 +249,7 @@ export function parseMarkdownOutline(rawText, titleOverride = '') {
   }
 
   const normalized = normalizePack({
-    id: `md-${Date.now()}`,
+    id: newId('md'),
     title: rootTitle,
     subject: 'Markdown 大纲导入',
     description: '从 Markdown / 文本大纲自动解析生成，已自动提取重点与翻卡。',
@@ -232,11 +270,30 @@ export function parseImportPayload(rawInput, titleOverride = '') {
     } catch (e) {
       throw new Error(`JSON 格式有误：${e.message}`);
     }
-    if (parsed && parsed.schema === 'studymap-backup/v1' && parsed.state) {
-      return { kind: 'backup', state: parsed.state };
+    if (parsed?.schema === 'studymap-backup/v1') {
+      const state = parsed.state;
+      if (!Array.isArray(state?.packs)) throw new Error('备份缺少知识包列表');
+      checkIds(state.packs, '知识包');
+      state.packs = state.packs.map(normalizePack);
+      if (state.wrongBook != null && (!Array.isArray(state.wrongBook) ||
+          !state.wrongBook.every((key) => typeof key === 'string'))) throw new Error('错题记录格式有误');
+      for (const field of ['notes', 'stars', 'nodeStatus', 'flashStatus']) {
+        const values = state[field] ?? {};
+        if (typeof values !== 'object' || Array.isArray(values) ||
+            Object.values(values).some((v) => typeof v !== (field === 'stars' ? 'boolean' : 'string'))) {
+          throw new Error('备份字段格式有误：' + field);
+        }
+      }
+      const stats = state.quizStats;
+      if (stats && (!Number.isSafeInteger(stats.answered) || !Number.isSafeInteger(stats.correct)
+          || stats.correct < 0 || stats.correct > stats.answered)) throw new Error('答题统计格式有误');
+      return { kind: 'backup', state };
     }
     if (Array.isArray(parsed)) {
-      return { kind: 'packs', packs: parsed.map((p) => normalizePack(p)) };
+      if (!parsed.length) throw new Error('知识包列表为空');
+      const packs = parsed.map(normalizePack);
+      checkIds(packs, '知识包');
+      return { kind: 'packs', packs };
     }
     return { kind: 'pack', pack: normalizePack(parsed) };
   }

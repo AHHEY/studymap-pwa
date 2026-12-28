@@ -23,11 +23,14 @@ export function createDefaultState() {
   };
 }
 
+let unreadable = false;
+
 export function loadState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed.packs)) throw new Error('Invalid stored library');
     return {
       ...createDefaultState(),
       ...parsed,
@@ -36,11 +39,13 @@ export function loadState() {
       wrongBook: Array.isArray(parsed.wrongBook) ? parsed.wrongBook : [],
     };
   } catch {
+    unreadable = true;
     return createDefaultState();
   }
 }
 
 export function saveState(state) {
+  if (unreadable) return false;
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     return true;
@@ -48,6 +53,34 @@ export function saveState(state) {
     console.error('Failed to save state:', e);
     return false;
   }
+}
+
+export function removePack(state, id) {
+  const packs = state.packs.filter((pack) => pack.id !== id);
+  const keep = (key) => !key.startsWith(id + '::');
+  const next = {
+    ...state,
+    packs,
+    activePackId: state.activePackId === id ? packs[0]?.id ?? null : state.activePackId,
+    wrongBook: state.wrongBook.filter(keep),
+  };
+  for (const field of ['nodeStatus', 'notes', 'stars', 'flashStatus']) {
+    next[field] = Object.fromEntries(Object.entries(state[field]).filter(([key]) => keep(key)));
+  }
+  return next;
+}
+
+export function scopedWrongKeys(state, all) {
+  const wrong = new Set(state.wrongBook);
+  const keys = new Set();
+  for (const pack of state.packs) {
+    if (!all && pack.id !== state.activePackId) continue;
+    for (const question of pack.quiz || []) {
+      const key = itemKey(pack.id, question.id);
+      if (wrong.has(key)) keys.add(key);
+    }
+  }
+  return keys;
 }
 
 export function itemKey(packId, id) {
@@ -78,22 +111,20 @@ export function mergeBackupState(current, incoming) {
   const byId = new Map();
   current.packs.forEach((p) => byId.set(p.id, p));
   (incoming.packs || []).forEach((p) => {
-    if (p && p.id && p.root) byId.set(p.id, p);
+    if (!byId.has(p.id)) byId.set(p.id, p);
   });
   const wrongSet = new Set([...(current.wrongBook || []), ...(incoming.wrongBook || [])]);
   return {
     ...current,
     theme: incoming.theme || current.theme,
-    activePackId: incoming.activePackId || current.activePackId,
+    activePackId: byId.has(incoming.activePackId) ? incoming.activePackId : current.activePackId,
     packs: Array.from(byId.values()),
-    nodeStatus: { ...(current.nodeStatus || {}), ...(incoming.nodeStatus || {}) },
+    nodeStatus: { ...incoming.nodeStatus, ...current.nodeStatus },
     stars: { ...(current.stars || {}), ...(incoming.stars || {}) },
-    notes: { ...(current.notes || {}), ...(incoming.notes || {}) },
-    flashStatus: { ...(current.flashStatus || {}), ...(incoming.flashStatus || {}) },
+    notes: { ...incoming.notes, ...current.notes },
+    flashStatus: { ...incoming.flashStatus, ...current.flashStatus },
     wrongBook: Array.from(wrongSet),
-    quizStats: {
-      answered: Math.max(current.quizStats?.answered || 0, incoming.quizStats?.answered || 0),
-      correct: Math.max(current.quizStats?.correct || 0, incoming.quizStats?.correct || 0),
-    },
+    quizStats: incoming.quizStats?.answered > current.quizStats.answered
+      ? incoming.quizStats : current.quizStats,
   };
 }
